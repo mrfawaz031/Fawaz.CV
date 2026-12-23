@@ -709,9 +709,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   .hub-card span.val{font-size:12px; color:var(--text-muted); direction:ltr;}
   .foot-note{margin-top:44px; font-size:12.5px; color:#4d5d7c;}
 
-  /* Page loading animation */
-  @keyframes fadeInUp{from{opacity:0; transform:translateY(16px);}to{opacity:1; transform:translateY(0);}}
-  body{animation:fadeInUp .6s ease forwards;}
+  /* Scroll-reveal: elements hidden only when GSAP is ready */
+  body.gsap-ready .will-reveal{opacity:0; transform:translateY(30px); transition:opacity .6s ease, transform .6s ease;}
+  body.gsap-ready .will-reveal.revealed{opacity:1; transform:translateY(0);}
 
   /* Subtle card hover glow */
   .proj-card:hover, .svc-card:hover, .hub-card:hover{
@@ -1847,69 +1847,70 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   function initScrollCinematics(){
     gsap.registerPlugin(ScrollTrigger);
 
-    // Hero: cinematic scroll-linked zoom-out + fade as the user scrolls past it.
-    gsap.to('.hero-inner', {
-      scale: .88, opacity: 0, y: -50, ease: 'none',
-      scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true }
-    });
-
-    function revealEach(selector, vars){
-      document.querySelectorAll(selector).forEach(el => {
-        gsap.from(el, Object.assign({
-          opacity: 0, y: 46, duration: .9, ease: 'power3.out', clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: el, start: 'top 92%', toggleActions: 'play none none none' }
-        }, vars));
+    // Hero parallax fade — desktop only (mobile viewports cause scrub miscalculations)
+    if (window.innerWidth > 768) {
+      gsap.to('.hero-inner', {
+        scale: .92, opacity: 0, y: -40, ease: 'none',
+        scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true }
       });
     }
-    function revealGroup(selector, containerSelector, vars){
-      const els = document.querySelectorAll(selector);
-      if (!els.length) return;
-      gsap.from(els, Object.assign({
-        opacity: 0, y: 46, duration: .8, ease: 'power3.out', stagger: .12, clearProps: 'transform,opacity',
-        scrollTrigger: { trigger: containerSelector, start: 'top 90%', toggleActions: 'play none none none' }
-      }, vars));
-    }
 
-    revealEach('.about-text');
-    revealEach('.stats-row');
+    // Mark revealable elements, then let CSS + IntersectionObserver handle visibility
+    var revealTargets = '.about-text, .stats-row, .sce-badge, .cert-row, .realestate-feature, .exp-card, .proj-card, .skill-group, .edu-card, .lang-bars, .svc-card, .svc-cta, .tools-strip, .hub-card, footer#contact h2, footer#contact p, footer#contact .foot-note';
+    document.querySelectorAll(revealTargets).forEach(function(el){ el.classList.add('will-reveal'); });
+    document.body.classList.add('gsap-ready');
 
-    // Animated counter
-    document.querySelectorAll('.stat-num[data-count]').forEach(el => {
-      const target = parseInt(el.dataset.count, 10);
-      gsap.fromTo(el, {innerText: 0}, {
-        innerText: target, duration: 1.6, ease: 'power2.out', snap: {innerText: 1},
-        scrollTrigger: {trigger: el, start: 'top 92%', toggleActions: 'play none none none'}
+    // Use IntersectionObserver for reliable mobile reveal (GSAP ScrollTrigger can misfire on mobile)
+    var revealObserver = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if (entry.isIntersecting) {
+          entry.target.classList.add('revealed');
+          revealObserver.unobserve(entry.target);
+        }
       });
-    });
-    revealEach('.sce-badge');
-    revealGroup('.cert-row', '.cert-list');
-    revealEach('.realestate-feature');
-    revealEach('.exp-card');
-    revealGroup('.proj-card', '.proj-grid');
-    revealGroup('.skill-group', '.skill-groups');
-    revealEach('.edu-card');
-    revealEach('.lang-bars');
-    revealEach('.svc-card');
-    revealEach('.svc-cta');
-    revealEach('.tools-strip');
-    revealGroup('.hub-card', '.contact-hub');
-    revealEach('footer#contact h2, footer#contact p, footer#contact .foot-note');
+    }, { threshold: 0.05, rootMargin: '0px 0px 60px 0px' });
 
-    // Language bar fill animation on scroll
-    document.querySelectorAll('.bar-fill').forEach(bar => {
-      const w = bar.style.width;
+    document.querySelectorAll('.will-reveal').forEach(function(el){ revealObserver.observe(el); });
+
+    // Animated counter — fires once via IntersectionObserver
+    document.querySelectorAll('.stat-num[data-count]').forEach(function(el){
+      var done = false;
+      var ctrObs = new IntersectionObserver(function(entries){
+        if (entries[0].isIntersecting && !done) {
+          done = true;
+          var target = parseInt(el.dataset.count, 10);
+          gsap.fromTo(el, {innerText: 0}, { innerText: target, duration: 1.4, ease: 'power2.out', snap: {innerText: 1} });
+          ctrObs.disconnect();
+        }
+      }, { threshold: 0.1 });
+      ctrObs.observe(el);
+    });
+
+    // Language bar fill animation
+    document.querySelectorAll('.bar-fill').forEach(function(bar){
+      var w = bar.style.width;
       bar.style.width = '0%';
-      gsap.to(bar, {
-        width: w, duration: 1.4, ease: 'power2.out',
-        scrollTrigger: {trigger: bar, start: 'top 90%', toggleActions: 'play none none reverse'}
-      });
+      var barObs = new IntersectionObserver(function(entries){
+        if (entries[0].isIntersecting) {
+          gsap.to(bar, { width: w, duration: 1.2, ease: 'power2.out' });
+          barObs.disconnect();
+        }
+      }, { threshold: 0.1 });
+      barObs.observe(bar);
     });
 
-    // Footer color-mask "shift reveal" — scrubs open as the footer scrolls into view.
-    gsap.to('.footer-mask', {
-      opacity: 0, ease: 'none',
-      scrollTrigger: { trigger: 'footer#contact', start: 'top 90%', end: 'top 30%', scrub: true }
-    });
+    // Footer color-mask reveal — desktop only
+    if (window.innerWidth > 768) {
+      gsap.to('.footer-mask', {
+        opacity: 0, ease: 'none',
+        scrollTrigger: { trigger: 'footer#contact', start: 'top 90%', end: 'top 30%', scrub: true }
+      });
+    }
+
+    // Safety fallback: force-reveal everything after 2 seconds
+    setTimeout(function(){
+      document.querySelectorAll('.will-reveal').forEach(function(el){ el.classList.add('revealed'); });
+    }, 2000);
   }
 
   // PDF.js — renders a small real preview of each certificate directly in
